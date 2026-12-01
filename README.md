@@ -15,10 +15,11 @@ body{margin:0;min-height:100vh;color:var(--tx);font:16px/1.4 "Poppins",system-ui
 .xb{width:80px;height:7px;background:#232b57;border-radius:6px;overflow:hidden}.xb i{display:block;height:100%;background:linear-gradient(90deg,#7c3aed,#c084fc)}
 .gear{width:42px;height:42px;border-radius:50%;border:1px solid var(--bd);background:#0c1230;color:#9aa6ff;font-size:20px;cursor:pointer;padding:0}
 .hero{position:relative;text-align:center;padding:10px 0 4px}
-#bloom{position:fixed;left:0;right:0;top:0;height:50vh;z-index:0;overflow:hidden;isolation:isolate;opacity:.8;background:#070b1f;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);pointer-events:none}
+#bloom{position:fixed;left:0;right:0;top:0;height:50vh;z-index:0;overflow:hidden;isolation:isolate;opacity:.8;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);pointer-events:none}
 #bloom .pt{position:absolute;left:50%;top:50%;width:var(--bs,100px);height:var(--bs,100px);margin:calc(var(--bs,100px)*-.5) 0 0 calc(var(--bs,100px)*-.5);border-radius:50%;mix-blend-mode:lighten;background:radial-gradient(circle at 50% 0%,oklch(0.12 0.03 290),oklch(0.32 0.15 290),oklch(0.6 0.22 295))}
 #bglow{position:absolute;left:50%;top:50%;width:calc(var(--bs,100px)*6);height:calc(var(--bs,100px)*6);border-radius:50%;background:radial-gradient(circle,oklch(0.6 0.22 295/.35),transparent 62%);transform:translate(-50%,-50%)}
 #app{position:relative;z-index:1}
+#halftone{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.5;filter:hue-rotate(-80deg) saturate(1.1) brightness(.8)}
 .orb{height:230px;display:grid;place-items:center}
 #gw{font:11px ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.42em;color:rgba(226,232,255,.9);transition:opacity .7s;text-shadow:0 1px 12px #070b1f}
 .bh{text-align:center;font:10px ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.3em;color:var(--mu);opacity:.7;margin-top:14px}
@@ -44,7 +45,7 @@ button.s{display:block;width:100%;margin:8px 0;padding:11px;font:inherit;color:v
 .row{display:flex;align-items:center;gap:8px;margin:6px 0}.row b{flex:1}.row button{width:46px;height:40px;border-radius:10px;border:2px solid var(--bd);background:#0f1530;color:var(--tx);font-size:20px;cursor:pointer}.row span{width:26px;text-align:center;font-size:20px;font-weight:700}
 .fb{min-height:46px;text-align:center;margin-top:6px;font-weight:600}
 .big{font-size:60px;text-align:center}
-</style></head><body><div id="bloom"><div id="bglow"></div></div><div id="app"></div>
+</style></head><body><canvas id="halftone" aria-hidden="true"></canvas><div id="bloom"><div id="bglow"></div></div><div id="app"></div>
 <script>
 const EL={H:"Hydrogen",O:"Oxygen",N:"Nitrogen",Cl:"Chlorine",F:"Fluorine",C:"Carbon"};
 const M=[["Hydrogen",{H:2}],["Oxygen",{O:2}],["Nitrogen",{N:2}],["Chlorine",{Cl:2}],["Fluorine",{F:2}],["Ozone",{O:3}],["Water",{H:2,O:1}],["Hydrogen peroxide",{H:2,O:2}],["Ammonia",{N:1,H:3}],["Methane",{C:1,H:4}],["Carbon dioxide",{C:1,O:2}],["Carbon monoxide",{C:1,O:1}],["Nitric oxide",{N:1,O:1}]];
@@ -138,6 +139,43 @@ const loc=e=>{const r=B.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(
 addEventListener("pointermove",e=>{if(e.pointerType==="touch")return;const l=loc(e);ptr={x:l.x,y:l.y,on:l.in}});
 document.documentElement.addEventListener("pointerleave",()=>{ptr.on=false});
 addEventListener("pointerdown",e=>{if(!document.getElementById("gw")||e.target.closest("button"))return;const l=loc(e);if(!l.in)return;pin=pin?null:pose(l.x,l.y)});
+document.addEventListener("visibilitychange",wake);wake();
+})();
+/* Halftone Flow – WebGL halftone shader from halftone-flow.tsx, drawn straight to a canvas (no iframe). Tinted to the purple theme with hue-rotate. */
+(()=>{
+const cv=document.getElementById("halftone"),gl=cv.getContext("webgl");if(!gl)return;
+const SC=.6,red=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const vs="attribute vec4 p;void main(){gl_Position=p;}";
+const fs=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 R;uniform float T,G;
+mat2 rot(float a){float s=sin(a),c=cos(a);return mat2(c,-s,s,c);}
+void main(){
+vec2 p=gl_FragCoord.xy/R*2.0-1.0;p.x*=R.x/R.y;
+vec2 f=p;float t=T*0.4;
+for(float i=1.0;i<4.0;i++){f*=rot(t*0.1);f.x+=sin(f.y*2.0*i+t)*0.5;f.y+=cos(f.x*1.5*i-t*0.8)*0.5;}
+float k=sin(f.x*2.0+f.y*3.0)*0.5+0.5;
+vec3 c=mix(vec3(0.02,0.0,0.0),vec3(0.8,0.1,0.05),smoothstep(0.2,0.6,k));
+c=mix(c,vec3(1.0,0.6,0.2),smoothstep(0.7,1.0,k));
+vec2 q=fract(gl_FragCoord.xy/G)-0.5;
+float m=smoothstep(k*0.45,k*0.45-0.1,length(q));
+gl_FragColor=vec4(mix(vec3(0.0),c,m)+c*0.15,1.0);}`;
+const sh=(t,src)=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);return gl.getShaderParameter(o,gl.COMPILE_STATUS)?o:null};
+const v=sh(gl.VERTEX_SHADER,vs),f=sh(gl.FRAGMENT_SHADER,fs);if(!v||!f)return;
+const pr=gl.createProgram();gl.attachShader(pr,v);gl.attachShader(pr,f);gl.linkProgram(pr);gl.useProgram(pr);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,1,1,1,-1,-1,1,-1]),gl.STATIC_DRAW);
+const pl=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(pl);gl.vertexAttribPointer(pl,2,gl.FLOAT,false,0,0);
+const uR=gl.getUniformLocation(pr,"R"),uT=gl.getUniformLocation(pr,"T"),uG=gl.getUniformLocation(pr,"G");
+const rs=()=>{cv.width=Math.max(1,innerWidth*SC|0);cv.height=Math.max(1,innerHeight*SC|0);gl.viewport(0,0,cv.width,cv.height)};
+addEventListener("resize",()=>{rs();draw(t0)});rs();
+let t0=0,raf=0,start=performance.now();
+function draw(t){t0=t;gl.uniform2f(uR,cv.width,cv.height);gl.uniform1f(uT,t);gl.uniform1f(uG,6*SC);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+function loop(now){raf=0;draw((now-start)/1000);if(!document.hidden&&!red)raf=requestAnimationFrame(loop)}
+const wake=()=>{if(!raf&&!document.hidden){raf=requestAnimationFrame(loop)}};
 document.addEventListener("visibilitychange",wake);wake();
 })();
 home();
